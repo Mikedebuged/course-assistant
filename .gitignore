@@ -1,0 +1,14 @@
+# Python environment and caches
+.venv/
+__pycache__/
+*.pyc
+
+# Local settings and secrets (passwords, API keys)
+.env
+
+# Course materials: never committed, the repository goes public at the end
+data/
+
+# Mac and editor files
+.DS_Store
+.vscode/
