@@ -1,6 +1,8 @@
 """Read course files into sections of text, each with a place to cite."""
 import io
+import zipfile
 from dataclasses import dataclass
+from pathlib import Path 
 
 from pptx import Presentation
 from pptx.enum.shapes import PP_PLACEHOLDER
@@ -85,4 +87,38 @@ def read_pdf(source: str, data: bytes) -> list[Section]:
         text = (page.extract_text() or "").strip()
         if text:
             sections.append(Section(source=source, unit="page", number=number, text=text))
+    return sections
+
+# Which reader handles which file type. Html is aread as source, tasg included.
+READERS = {
+    ".txt": read_text,
+    ".html": read_text,
+    ".htm": read_text,
+    ".pptx": read_pptx,
+    ".docx": read_docx,
+    ".pdf": read_pdf,
+}
+# Name inside zips that are never course content.
+SKIP_PREFIXES = (".", "_", "~$")
+
+def read_file(source: str, data: bytes) -> list[Section]:
+    """Read one file by its extension; zips are opened and their files read in turn."""
+    suffix = Path(source).suffix.lower()
+    if suffix == ".zip":
+        return read_zip(source, data)
+    reader = READERS.get(suffix)
+    if reader is None:
+        return []
+    return reader(source, data)
+
+
+def read_zip(source: str, data: bytes) -> list[Section]:
+    """Read every file inside a zip, citing each as 'zip name > file name'."""
+    sections = []
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for info in archive.infolist():
+            name = info.filename
+            if info.is_dir() or "__MACOSX" in name or Path(name).name.startswith(SKIP_PREFIXES):
+                continue
+            sections += read_file(f"{source} > {name}", archive.read(info))
     return sections
