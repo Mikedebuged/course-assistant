@@ -8,6 +8,8 @@ from pptx.enum.shapes import PP_PLACEHOLDER
 from docx import Document
 from docx.table import Table
 
+from pypdf import PdfReader
+
 #Template boxes that carry nothing to search.
 SKIP_PLACEHOLDERS = {PP_PLACEHOLDER.SLIDE_NUMBER, PP_PLACEHOLDER.DATE}
 
@@ -74,3 +76,13 @@ def read_docx(source: str, data: bytes) -> list [Section]:
     if not text:
         return[]
     return [Section(source=source, unit="file", number=1, text=text)]
+
+def read_pdf(source: str, data: bytes) -> list[Section]:
+    """Read a .pdf file, one section per page."""
+    reader = PdfReader(io.BytesIO(data))
+    sections = []
+    for number, page in enumerate(reader.pages, start=1):
+        text = (page.extract_text() or "").strip()
+        if text:
+            sections.append(Section(source=source, unit="page", number=number, text=text))
+    return sections
