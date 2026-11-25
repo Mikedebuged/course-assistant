@@ -1,6 +1,12 @@
 """Read course files into sections of text, each with a place to cite."""
-
+import io
 from dataclasses import dataclass
+
+from pptx import Presentation
+from pptx.enum.shapes import PP_PLACEHOLDER
+
+#Template boxes that carry nothing to search.
+SKIP_PLACEHOLDERS = {PP_PLACEHOLDER.SLIDE_NUMBER, PP_PLACEHOLDER.DATE}
 
 @dataclass
 class Section:
@@ -27,5 +33,27 @@ def read_text(source: str, data: bytes) -> list[Section]:
         return []
     return [Section(source=source, unit="file", number=1, text=text)]    
 
-
+def read_pptx(source: str, data: bytes) -> list[Section]:
+    """Read a .pptx file, one section per section per slide: titles, text boxes, table, then speaker notes."""
+    deck = Presentation(io.BytesIO(data))
+    sections = []
+    for number, slide in enumerate(deck.slides, start=1):
+        lines = []
+        for shape in slide.shapes:
+            if shape.is_placeholder and shape.placeholder_format.type in SKIP_PLACEHOLDERS: 
+                continue
+            if shape.has_text_frame:
+                lines.append(shape.text_frame.text)
+            elif shape.has_table:
+                for row in shape.table.rows:
+                    lines.append(" | ".join(cell.text for cell in row.cells))
+        if slide.has_notes_slide:
+            notes = slide.notes_slide.notes_text_frame
+            if notes is not None and notes.text.strip():
+                lines.append("Notes: " + notes.text)
+        text = "\n".join(line.strip() for line in lines if line.strip())
+        if text:
+            sections.append(Section(source=source, unit="slide", number=number, text=text))
+    return sections
+                
     
