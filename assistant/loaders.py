@@ -122,3 +122,22 @@ def read_zip(source: str, data: bytes) -> list[Section]:
                 continue
             sections += read_file(f"{source} > {name}", archive.read(info))
     return sections
+def drop_duplicates(sections: list[Section]) -> list[Section]:
+    """Keep the first section with each text; later copies add nothing to search"""
+    seen = set()
+    unique = []
+    for section in sections:
+        if section.text not in seen:
+            seen.add(section.text)
+            unique.append(section)
+    return unique
+
+def load_course(folder: Path) -> list[Section]:
+    """Read every course file under a folder, zips included, each passage once."""
+    sections = []
+    for path in sorted (folder.rglob("*")):
+        relative = path.relative_to(folder)
+        if not path.is_file() or any (part.startswith(SKIP_PREFIXES) for part in relative.parts):
+            continue
+        sections += read_file(str(relative), path.read_bytes())
+    return drop_duplicates(sections)
