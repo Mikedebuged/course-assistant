@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from pptx import Presentation
 from pptx.enum.shapes import PP_PLACEHOLDER
 
+from docx import Document
+from docx.table import Table
+
 #Template boxes that carry nothing to search.
 SKIP_PLACEHOLDERS = {PP_PLACEHOLDER.SLIDE_NUMBER, PP_PLACEHOLDER.DATE}
 
@@ -55,5 +58,19 @@ def read_pptx(source: str, data: bytes) -> list[Section]:
         if text:
             sections.append(Section(source=source, unit="slide", number=number, text=text))
     return sections
-                
-    
+
+
+def read_docx(source: str, data: bytes) -> list [Section]:
+    """Read a .docx file as one section, paragraphs and tables in document order."""
+    document = Document(io.BytesIO(data))
+    lines = []
+    for block in document.iter_inner_content():
+        if isinstance(block,Table):
+            for row in block.rows:
+                lines.append(" | ".join(cell.text for cell in row.cells))
+        else: 
+            lines.append(block.text)
+    text = "\n".join(line.strip() for line in lines if line.strip())
+    if not text:
+        return[]
+    return [Section(source=source, unit="file", number=1, text=text)]
