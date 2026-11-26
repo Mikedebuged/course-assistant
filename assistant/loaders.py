@@ -31,6 +31,11 @@ class Section:
             return self.source
         return f"{self.source}, {self.unit} {self.number}"
     
+def join_lines(lines: list[str]) -> str:
+    """Split into lines, trim each one and drop blank ones, so readers hand back tidy text."""
+    text = "\n".join(lines)
+    return "\n".join(line.strip() for line in text.splitlines() if line.strip())
+    
     
     
 def read_text(source: str, data: bytes) -> list[Section]:
@@ -58,7 +63,7 @@ def read_pptx(source: str, data: bytes) -> list[Section]:
             notes = slide.notes_slide.notes_text_frame
             if notes is not None and notes.text.strip():
                 lines.append("Notes: " + notes.text)
-        text = "\n".join(line.strip() for line in lines if line.strip())
+        text = join_lines(lines)
         if text:
             sections.append(Section(source=source, unit="slide", number=number, text=text))
     return sections
@@ -74,7 +79,7 @@ def read_docx(source: str, data: bytes) -> list [Section]:
                 lines.append(" | ".join(cell.text for cell in row.cells))
         else: 
             lines.append(block.text)
-    text = "\n".join(line.strip() for line in lines if line.strip())
+    text = join_lines(lines)
     if not text:
         return[]
     return [Section(source=source, unit="file", number=1, text=text)]
@@ -84,7 +89,7 @@ def read_pdf(source: str, data: bytes) -> list[Section]:
     reader = PdfReader(io.BytesIO(data))
     sections = []
     for number, page in enumerate(reader.pages, start=1):
-        text = (page.extract_text() or "").strip()
+        text = join_lines([page.extract_text() or ""])
         if text:
             sections.append(Section(source=source, unit="page", number=number, text=text))
     return sections
