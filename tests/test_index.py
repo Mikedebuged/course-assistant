@@ -4,8 +4,17 @@ import numpy as np
 import pytest
 
 from assistant.chunking import Chunk
-from assistant.index import Index
+from assistant.index import Index, words
 
+def test_words_drops_filler_and_adds_pairs():
+    assert words("What is Assignment 2") == ["assignment", "2", "assignment 2"]
+
+
+def test_keyword_scores_favour_the_chunk_with_the_word():
+    index = Index.build(make_chunks(), FakeEmbedder())
+    scores = index.keyword_scores("git commit")
+    assert scores[2] > 0
+    assert scores[0] == 0 and scores[1] == 0
 WORDS =["css", "html", "git"]
 
 class FakeEmbedder:
