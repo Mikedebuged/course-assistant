@@ -1,5 +1,7 @@
 """Web API for Acolyte: POST a question to /ask, get the answer and its sources back."""
+import os
 import re
+import tempfile
 from pathlib import Path
 
 from botocore.exceptions import BotoCoreError, ClientError
@@ -9,6 +11,7 @@ from pydantic import BaseModel, Field
 from assistant.answer import Answerer
 from assistant.embeddings import Embedder
 from assistant.index import Index
+from assistant.storage import download_index
 
 INDEX_FOLDER = Path("data/index")
 
@@ -41,10 +44,19 @@ def cited_numbers(answer: str) -> set[int]:
     groups = re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", answer)
     return {int(number) for group in groups for number in group.split(",")}
 
+def load_index() -> Index:
+    """Load the index, copying it from S3 first when INDEX_BUCKET is set (on AWS)."""
+    bucket = os.environ.get("INDEX_BUCKET")
+    if not bucket:
+        return Index.load(INDEX_FOLDER)
+    with tempfile.TemporaryDirectory() as folder:
+        download_index(bucket, Path(folder))
+        return Index.load(Path(folder))
+
 
 def create_app(index=None, embedder=None, answerer=None) -> FastAPI:
     """Build the app. Tests pass in fakes; the real server passes nothing."""
-    index = index or Index.load(INDEX_FOLDER)
+    index = index or load_index()
     embedder = embedder or Embedder()
     answerer = answerer or Answerer()
     app = FastAPI(title="Acolyte")
