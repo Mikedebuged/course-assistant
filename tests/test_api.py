@@ -8,6 +8,7 @@ from assistant.chunking import Chunk
 
 class FakeIndex:
     def search(self, question, embedder):
+        self.searched = question
         return [
             (Chunk("a2.docx", "file", 1, 1, "Deadline: October 4"), 0.4),
             (Chunk("Lecture 6.pptx", "slide", 3, 7, "CSS selectors"), 0.3),
@@ -15,12 +16,12 @@ class FakeIndex:
 
 
 class FakeAnswerer:
-    def answer(self, question, results):
+    def answer(self, question, results, history):
         return "Due October 4 [1]"
 
 
 class BrokenAnswerer:
-    def answer(self, question, results):
+    def answer(self, question, results, history):
         raise NoCredentialsError()
 
 
@@ -53,3 +54,12 @@ def test_health():
 
 def test_cited_numbers_reads_single_and_grouped_citations():
     assert cited_numbers("A [2]. B [1, 3]. C [x].") == {1, 2, 3}
+
+
+def test_follow_up_searches_with_the_earlier_question_too():
+    index = FakeIndex()
+    client = TestClient(create_app(index, "fake embedder", FakeAnswerer()))
+    history = [{"question": "How do I do Assignment 2?", "answer": "Start with the nav [1]"}]
+    response = client.post("/ask", json={"question": "Just give me the code", "history": history})
+    assert response.status_code == 200
+    assert index.searched == "How do I do Assignment 2?\nJust give me the code"

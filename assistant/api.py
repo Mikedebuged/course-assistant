@@ -12,10 +12,16 @@ from assistant.index import Index
 
 INDEX_FOLDER = Path("data/index")
 
+class Exchange(BaseModel):
+    """One earlier question and the answer it got."""
+    question: str = Field(min_length=1, max_length=1000)
+    answer: str = Field(min_length=1, max_length=4000)
+
 
 class Question(BaseModel):
-    """What the caller sends."""
+    """What the caller sends: the new question and up to 5 earlier exchanges."""
     question: str = Field(min_length=1, max_length=1000)
+    history: list[Exchange] = Field(default=[], max_length=5)
 
 
 class Source(BaseModel):
@@ -52,8 +58,10 @@ def create_app(index=None, embedder=None, answerer=None) -> FastAPI:
     def ask(body: Question) -> Reply:
         """Search the course, answer from what was found, list the cited sources."""
         try:
-            results = index.search(body.question, embedder)
-            answer = answerer.answer(body.question, results)
+            asked = [turn.question for turn in body.history] + [body.question]
+            results = index.search("\n".join(asked), embedder)
+            history = [(turn.question, turn.answer) for turn in body.history]
+            answer = answerer.answer(body.question, results, history)
         except (BotoCoreError, ClientError) as error:
             raise HTTPException(503, "Acolyte can't reach its model right now.") from error
         cited = cited_numbers(answer)
