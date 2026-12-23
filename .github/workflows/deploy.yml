@@ -1,0 +1,46 @@
+# Test every push; when a push to main passes, build the image and update AWS
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04-arm # the same chip type as the AWS machine
+    permissions:
+      contents: read
+      id-token: write # lets this job prove to AWS which repository it is
+    steps:
+      - uses: actions/checkout@v7
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ca-central-1
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - name: Build and push the image
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/acolyte:latest
+        run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+      - name: Restart the app with the new image
+        run: aws ecs update-service --cluster acolyte --service acolyte --force-new-deployment --query 'service.desiredCount'
