@@ -2,6 +2,7 @@
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 
 from botocore.exceptions import BotoCoreError, ClientError
@@ -12,6 +13,7 @@ from assistant.answer import Answerer
 from assistant.embeddings import Embedder
 from assistant.index import Index
 from assistant.storage import download_index
+from assistant.log import log 
 
 INDEX_FOLDER = Path("data/index")
 
@@ -65,23 +67,29 @@ def create_app(index=None, embedder=None, answerer=None) -> FastAPI:
     def health():
         """Lets AWS check that the server is up, without calling a model."""
         return {"status": "ok"}
-
     @app.post("/ask")
     def ask(body: Question) -> Reply:
         """Search the course, answer from what was found, list the cited sources."""
+        started = time.perf_counter()
         try:
             asked = [turn.question for turn in body.history] + [body.question]
             results = index.search("\n".join(asked), embedder)
+            searched = time.perf_counter()
             history = [(turn.question, turn.answer) for turn in body.history]
             answer = answerer.answer(body.question, results, history)
         except (BotoCoreError, ClientError) as error:
+            log("error", kind=type(error).__name__)
             raise HTTPException(503, "Acolyte can't reach its model right now.") from error
+        finished = time.perf_counter()
+        log("ask", search_ms=round((searched - started) * 1000),
+            answer_ms=round((finished - searched) * 1000),
+            total_ms=round((finished - started) * 1000))
         cited = cited_numbers(answer)
         sources = [
             Source(number=number, label=chunk.label)
             for number, (chunk, score) in enumerate(results, start=1)
             if number in cited
         ]
-        return Reply(answer=answer, sources=sources)
-
+        return Reply(answer=answer, 
+                     sources=sources)
     return app

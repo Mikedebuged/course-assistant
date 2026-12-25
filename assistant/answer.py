@@ -4,6 +4,7 @@ import re
 import boto3
 
 from assistant.chunking import Chunk
+from assistant.log import log
 
 MODEL_ID = "ca.amazon.nova-lite-v1:0"
 REGION = "ca-central-1"
@@ -83,7 +84,9 @@ class Answerer:
         )
         usage = response["usage"]
         self.input_tokens += usage["inputTokens"]
-        self.output_tokens += usage["outputTokens"]
+        self.output_tokens += usage["outputTokens"] 
+        log("model", 
+            input_tokens=usage["inputTokens"], output_tokens=usage["outputTokens"])
         text = response["output"]["message"]["content"][0]["text"]
         if self.guardrail and code_lines(text) > MAX_CODE_LINES:
             return TOO_MUCH_CODE
