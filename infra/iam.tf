@@ -41,7 +41,14 @@ data "aws_iam_policy_document" "app" {
       "arn:aws:bedrock:ca-central-1:${local.account}:inference-profile/ca.amazon.nova-lite-v1:0",
       "arn:aws:bedrock:ca-central-1::foundation-model/amazon.nova-lite-v1:0",
       "arn:aws:bedrock:ca-west-1::foundation-model/amazon.nova-lite-v1:0",
+      "arn:aws:bedrock:ca-central-1::foundation-model/amazon.rerank-v1:0",
     ]
+  }
+
+  # AWS checks this as well as InvokeModel, and it can't be tied to one model
+  statement {
+    actions   = ["bedrock:Rerank"]
+    resources = ["*"]
   }
 }
 

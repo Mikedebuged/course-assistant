@@ -32,6 +32,17 @@ variable "running" {
   type        = number
   default     = 0
 }
+variable "hybrid" {
+  description = "Keyword search alongside meaning search: on or off"
+  type        = string
+  default     = "on"
+}
+
+variable "rerank" {
+  description = "Reranking of the top 20 passages: on or off"
+  type        = string
+  default     = "off"
+}
 
 data "aws_caller_identity" "current" {}
 

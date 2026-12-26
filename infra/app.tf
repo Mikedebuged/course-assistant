@@ -48,7 +48,11 @@ resource "aws_ecs_task_definition" "app" {
     image        = "${aws_ecr_repository.app.repository_url}:latest"
     essential    = true
     portMappings = [{ containerPort = 8000, protocol = "tcp" }]
-    environment  = [{ name = "INDEX_BUCKET", value = aws_s3_bucket.index.bucket }]
+    environment = [
+      { name = "INDEX_BUCKET", value = aws_s3_bucket.index.bucket },
+      { name = "HYBRID", value = var.hybrid },
+      { name = "RERANK", value = var.rerank },
+    ]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
