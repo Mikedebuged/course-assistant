@@ -7,7 +7,7 @@ from assistant.chunking import Chunk
 
 
 class FakeIndex:
-    def search(self, question, embedder):
+    def search(self, question, embedder, hybrid=True, reranker=None):
         self.searched = question
         return [
             (Chunk("a2.docx", "file", 1, 1, "Deadline: October 4"), 0.4),

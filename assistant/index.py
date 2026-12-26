@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from assistant.chunking import Chunk
+CANDIDATES = 20 # how many chunks the reranker reads
 SKIP = set("a an the is are was what when where which who how why do does did it its "
            "and or of to in on for with about i my me you your can this that be".split())
 
@@ -60,15 +61,21 @@ class Index:
                     scores[i] += self.rarity[term] * found / (found + 1.2)
         return scores
 
-    def search(self, question: str, embedder, k: int = 5) -> list[tuple[Chunk, float]]:
-        """Rank by meaning and by words, then merge the two rankings."""
+    def search(self, question: str, embedder, k: int = 5, hybrid: bool = True,
+               reranker=None) -> list[tuple[Chunk, float]]:
+        """Rank by meaning, merge in the word ranking if `hybrid`, then let `reranker`
+        pick the best k from the top 20 if there is one."""
         similarity = self.vectors @ embedder.embed(question)
-        by_meaning = np.argsort(similarity)[::-1]
-        by_words = np.argsort(self.keyword_scores(question))[::-1]
-        fused = np.zeros(len(self.chunks))
-        for order in (by_meaning, by_words):
-            for rank, i in enumerate(order, start=1):
-                fused[i] += 1 / (60 + rank)
-        best = np.argsort(fused)[::-1][:k]
-        return [(self.chunks[i], float(similarity[i])) for i in best]
-   
+        order = np.argsort(similarity)[::-1]
+        if hybrid:
+            by_words = np.argsort(self.keyword_scores(question))[::-1]
+            fused = np.zeros(len(self.chunks))
+            for ranking in (order, by_words):
+                for rank, i in enumerate(ranking, start=1):
+                    fused[i] += 1 / (60 + rank)
+            order = np.argsort(fused)[::-1]
+        if reranker:
+            top = order[:CANDIDATES]
+            picked = reranker.best(question, [self.chunks[i] for i in top], k)
+            order = [top[position] for position in picked]
+        return [(self.chunks[i], float(similarity[i])) for i in order[:k]]

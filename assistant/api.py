@@ -14,6 +14,8 @@ from assistant.embeddings import Embedder
 from assistant.index import Index
 from assistant.storage import download_index
 from assistant.log import log 
+from assistant.rerank import Reranker
+
 
 INDEX_FOLDER = Path("data/index")
 
@@ -56,24 +58,36 @@ def load_index() -> Index:
         return Index.load(Path(folder))
 
 
+def switched_on(name: str, default: str) -> bool:
+    """Read an on/off setting from the environment, refusing any other value."""
+    value = os.environ.get(name, default)
+    if value not in ("on", "off"):
+        raise ValueError(f"{name} must be on or off, not {value!r}")
+    return value == "on"
+
+
 def create_app(index=None, embedder=None, answerer=None) -> FastAPI:
     """Build the app. Tests pass in fakes; the real server passes nothing."""
     index = index or load_index()
     embedder = embedder or Embedder()
     answerer = answerer or Answerer()
+    hybrid = switched_on("HYBRID", "on")
+    reranker = Reranker() if switched_on("RERANK", "off") else None
     app = FastAPI(title="Acolyte")
 
     @app.get("/health")
     def health():
         """Lets AWS check that the server is up, without calling a model."""
         return {"status": "ok"}
+
     @app.post("/ask")
     def ask(body: Question) -> Reply:
         """Search the course, answer from what was found, list the cited sources."""
         started = time.perf_counter()
         try:
             asked = [turn.question for turn in body.history] + [body.question]
-            results = index.search("\n".join(asked), embedder)
+            results = index.search("\n".join(asked), embedder,
+                                   hybrid=hybrid, reranker=reranker)
             searched = time.perf_counter()
             history = [(turn.question, turn.answer) for turn in body.history]
             answer = answerer.answer(body.question, results, history)
@@ -83,13 +97,14 @@ def create_app(index=None, embedder=None, answerer=None) -> FastAPI:
         finished = time.perf_counter()
         log("ask", search_ms=round((searched - started) * 1000),
             answer_ms=round((finished - searched) * 1000),
-            total_ms=round((finished - started) * 1000))
+            total_ms=round((finished - started) * 1000),
+            hybrid=hybrid, rerank=reranker is not None)
         cited = cited_numbers(answer)
         sources = [
             Source(number=number, label=chunk.label)
             for number, (chunk, score) in enumerate(results, start=1)
             if number in cited
         ]
-        return Reply(answer=answer, 
-                     sources=sources)
+        return Reply(answer=answer, sources=sources)
+
     return app
